@@ -1,0 +1,24 @@
+{
+  "name": "keyboardguard",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Enterprise compliance keyboard — blocks harmful language in M365 and Google Workspace",
+  "scripts": {
+    "build": "turbo build",
+    "test": "turbo test",
+    "lint": "turbo lint",
+    "dev": "turbo dev"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "devDependencies": {
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=18",
+    "pnpm": ">=9"
+  },
+  "packageManager": "pnpm@9.15.4"
+}

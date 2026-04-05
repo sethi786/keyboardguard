@@ -1,0 +1,32 @@
+{
+  "name": "@keyboardguard/m365-addin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "KeyboardGuard Office add-in for Outlook and Word",
+  "scripts": {
+    "build": "webpack --mode production",
+    "dev": "webpack serve --mode development",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@keyboardguard/shared": "workspace:*",
+    "@microsoft/office-js": "^1.1.100"
+  },
+  "devDependencies": {
+    "@jest/globals": "^29.7.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.0.0",
+    "@types/office-js": "^1.0.407",
+    "copy-webpack-plugin": "^12.0.2",
+    "css-loader": "^7.1.2",
+    "html-webpack-plugin": "^5.6.3",
+    "jest": "^29.7.0",
+    "style-loader": "^4.0.0",
+    "ts-jest": "^29.2.5",
+    "ts-loader": "^9.5.2",
+    "typescript": "*",
+    "webpack": "^5.99.5",
+    "webpack-cli": "^6.0.1",
+    "webpack-dev-server": "^5.2.2"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@keyboardguard/teams-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "KeyboardGuard Microsoft Teams app — compliance bot and admin tab",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx watch src/bot/server.ts",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@keyboardguard/shared": "workspace:*",
+    "botbuilder": "^4.23.3",
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.3",
+    "typescript": "*"
+  }
+}

@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KeyboardGuard — Live Demo</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f0f2f5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px;
+    }
+
+    /* ── Header ─────────────────────────────────────────────── */
+    header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+    header h1 {
+      font-size: 28px;
+      font-weight: 800;
+      color: #1a1a2e;
+      letter-spacing: -0.5px;
+    }
+    header h1 span { color: #4361ee; }
+    header p {
+      margin-top: 8px;
+      color: #6c757d;
+      font-size: 15px;
+    }
+
+    /* ── Main layout ─────────────────────────────────────────── */
+    .container {
+      width: 100%;
+      max-width: 860px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 640px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    /* ── Cards ───────────────────────────────────────────────── */
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      padding: 20px;
+    }
+    .card h2 {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #495057;
+      margin-bottom: 12px;
+    }
+
+    /* ── Compose area ────────────────────────────────────────── */
+    .compose-card { grid-column: 1 / -1; }
+
+    #compose {
+      width: 100%;
+      min-height: 140px;
+      border: 2px solid #dee2e6;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 16px;
+      font-family: inherit;
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.2s;
+      line-height: 1.6;
+    }
+    #compose:focus { border-color: #4361ee; }
+    #compose.has-block { border-color: #dc3545; }
+    #compose.has-warn  { border-color: #ffc107; }
+    #compose.is-clean  { border-color: #28a745; }
+
+    .compose-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 10px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    #status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      transition: background 0.2s, color 0.2s;
+    }
+    #status-pill.clean  { background: #d4edda; color: #155724; }
+    #status-pill.warn   { background: #fff3cd; color: #856404; }
+    #status-pill.block  { background: #f8d7da; color: #721c24; }
+    #status-pill.empty  { background: #e9ecef; color: #868e96; }
+
+    #send-btn {
+      padding: 8px 22px;
+      border-radius: 8px;
+      border: none;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, opacity 0.2s;
+    }
+    #send-btn.allowed  { background: #4361ee; color: #fff; }
+    #send-btn.allowed:hover { background: #3451d1; }
+    #send-btn.blocked  { background: #dc3545; color: #fff; cursor: not-allowed; opacity: 0.8; }
+
+    /* ── Violations panel ────────────────────────────────────── */
+    #violations-panel { min-height: 180px; }
+
+    .no-violations {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 140px;
+      color: #adb5bd;
+      gap: 8px;
+    }
+    .no-violations .icon { font-size: 36px; }
+    .no-violations p { font-size: 14px; }
+
+    .violation-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+
+    .violation-item {
+      border-left: 4px solid #ccc;
+      border-radius: 0 8px 8px 0;
+      padding: 10px 14px;
+      background: #f8f9fa;
+    }
+    .violation-item.block { border-left-color: #dc3545; background: #fff5f5; }
+    .violation-item.warn  { border-left-color: #ffc107; background: #fffdf0; }
+    .violation-item.log   { border-left-color: #6c757d; background: #f8f9fa; }
+
+    .violation-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+    .badge.block { background: #dc3545; color: #fff; }
+    .badge.warn  { background: #ffc107; color: #333; }
+    .badge.log   { background: #6c757d; color: #fff; }
+
+    .category-tag {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: #e9ecef;
+      color: #495057;
+      font-weight: 600;
+    }
+
+    .matched-fragment {
+      font-family: monospace;
+      font-size: 13px;
+      color: #495057;
+      background: #e9ecef;
+      padding: 1px 6px;
+      border-radius: 3px;
+    }
+
+    .suggestion {
+      margin-top: 6px;
+      font-size: 13px;
+      color: #28a745;
+      font-style: italic;
+    }
+    .suggestion strong { font-style: normal; }
+
+    /* ── Policy panel ────────────────────────────────────────── */
+    #policy-panel { font-size: 13px; }
+
+    .rule-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 7px 0;
+      border-bottom: 1px solid #f0f0f0;
+    }
+    .rule-item:last-child { border-bottom: none; }
+    .rule-patterns { color: #495057; flex: 1; line-height: 1.5; }
+    .rule-patterns code {
+      background: #f0f2f5;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 11px;
+      margin: 1px;
+      display: inline-block;
+    }
+
+    /* ── Tips ────────────────────────────────────────────────── */
+    .tips-card { grid-column: 1 / -1; }
+    .tips-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+    }
+    .tip {
+      background: #f0f2f5;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: #495057;
+      cursor: pointer;
+      transition: background 0.15s;
+      border: 1px solid transparent;
+    }
+    .tip:hover { background: #e2e6ea; border-color: #4361ee; }
+    .tip strong { display: block; font-size: 11px; color: #4361ee; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.4px; }
+
+    /* ── PII highlight in textarea ───────────────────────────── */
+    .pii-warning {
+      margin-top: 6px;
+      font-size: 12px;
+      color: #e67e22;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    footer {
+      margin-top: 32px;
+      text-align: center;
+      font-size: 12px;
+      color: #adb5bd;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1><span>⌨</span> KeyboardGuard</h1>
+  <p>Type a message below — violations are detected in real-time, on-device. Nothing leaves your browser.</p>
+</header>
+
+<div class="container">
+
+  <!-- Compose -->
+  <div class="card compose-card">
+    <h2>Compose Message</h2>
+    <textarea
+      id="compose"
+      placeholder="Start typing your message here…&#10;&#10;Try: 'Hey guys, this is crazy. My card is 4111111111111111'"
+      spellcheck="true"
+    ></textarea>
+    <div class="compose-footer">
+      <span id="status-pill" class="empty">⬤ Start typing</span>
+      <button id="send-btn" class="allowed" onclick="handleSend()">Send Message</button>
+    </div>
+  </div>
+
+  <!-- Violations -->
+  <div class="card" id="violations-panel">
+    <h2>Violations Detected</h2>
+    <div id="violations-output">
+      <div class="no-violations">
+        <span class="icon">✓</span>
+        <p>No violations yet</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Active Policy -->
+  <div class="card" id="policy-panel">
+    <h2>Active Policy Rules</h2>
+    <div id="policy-output"></div>
+  </div>
+
+  <!-- Try These -->
+  <div class="card tips-card">
+    <h2>Try These Examples</h2>
+    <div class="tips-grid" id="tips-grid"></div>
+  </div>
+
+</div>
+
+<footer>
+  KeyboardGuard Demo &nbsp;·&nbsp; All evaluation runs in your browser &nbsp;·&nbsp; No text is transmitted
+</footer>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  POLICY ENGINE — TypeScript logic ported to vanilla JS
+// ═══════════════════════════════════════════════════════════════
+
+/** Word-boundary-aware search */
+function findWord(haystack, needle) {
+  const idx = haystack.indexOf(needle);
+  if (idx === -1) return false;
+  const before = idx === 0 || !/[a-z0-9]/i.test(haystack[idx - 1]);
+  const after  = idx + needle.length >= haystack.length || !/[a-z0-9]/i.test(haystack[idx + needle.length]);
+  return before && after;
+}
+
+/** PII patterns */
+const PII_PATTERNS = [
+  { name: "Credit Card", re: /\b(?:4[0-9]{12}(?:[0-9]{3})?|5[1-5][0-9]{14}|3[47][0-9]{13}|6(?:011|5[0-9]{2})[0-9]{12})\b/ },
+  { name: "SSN",         re: /\b\d{3}[- ]?\d{2}[- ]?\d{4}\b/ },
+  { name: "API Key",     re: /\b(?:sk|pk|api|key|secret|token)[-_]?[A-Za-z0-9]{20,}\b/i },
+  { name: "Password",    re: /(?:password|passwd|pwd)\s*[:=]\s*\S+/i },
+];
+
+/** Built-in inclusive alternatives */
+const BUILT_IN_SUGGESTIONS = {
+  "guys":       "everyone / folks / team",
+  "crazy":      "unexpected / surprising / intense",
+  "insane":     "extraordinary / unbelievable",
+  "lame":       "disappointing / unhelpful",
+  "dumb":       "confusing / unclear",
+  "blacklist":  "blocklist / denylist",
+  "whitelist":  "allowlist / safelist",
+  "master":     "primary / main / leader",
+  "slave":      "replica / secondary / worker",
+  "manpower":   "workforce / capacity",
+  "man hours":  "person-hours / work hours",
+  "mankind":    "humankind / people",
+  "kill":       "stop / end / terminate",
+  "native":     "built-in / default / standard",
+};
+
+function getSuggestion(term, ruleSuggestion) {
+  if (ruleSuggestion) return ruleSuggestion;
+  return BUILT_IN_SUGGESTIONS[term.toLowerCase()] || null;
+}
+
+/** Evaluate text against a policy */
+function evaluatePolicy(text, policy) {
+  const violations = [];
+
+  for (const rule of policy.rules) {
+    let matched = null;
+
+    if (rule.rule_type === "wordlist") {
+      const lower = text.toLowerCase();
+      for (const pat of rule.patterns) {
+        if (findWord(lower, pat.toLowerCase())) { matched = pat; break; }
+      }
+    } else if (rule.rule_type === "regex") {
+      for (const pat of rule.patterns) {
+        const m = new RegExp(pat, "i").exec(text);
+        if (m) { matched = m[0]; break; }
+      }
+    } else if (rule.rule_type === "ml-signal") {
+      // Simple phrase-based simulation of ML classification
+      const lower = text.toLowerCase();
+      for (const signal of rule.patterns) {
+        if (lower.includes(signal)) { matched = signal; break; }
+      }
+    }
+
+    if (matched) {
+      violations.push({
+        rule_id:          rule.id,
+        severity:         rule.severity,
+        category:         rule.category,
+        matched_fragment: matched.slice(0, 40),
+        suggestion:       getSuggestion(matched, rule.suggestion),
+      });
+    }
+  }
+
+  // Built-in PII scan
+  for (const { name, re } of PII_PATTERNS) {
+    const m = re.exec(text);
+    if (m) {
+      const raw = m[0];
+      violations.push({
+        rule_id:          "builtin-pii-" + name.toLowerCase().replace(" ", "-"),
+        severity:         "warn",
+        category:         "PII — " + name,
+        matched_fragment: raw.slice(0, 4) + "****",
+        suggestion:       "Remove sensitive data before sending",
+      });
+    }
+  }
+
+  return {
+    violations,
+    should_block: violations.some(v => v.severity === "block"),
+    has_warnings: violations.length > 0,
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  DEMO POLICY
+// ═══════════════════════════════════════════════════════════════
+
+const DEMO_POLICY = {
+  id: "demo-policy-1",
+  org_id: "demo-org",
+  version: 1,
+  rules: [
+    // ── Hate speech / harassment signals (Block) ─────────────
+    {
+      id: "r-hate-1",
+      rule_type: "ml-signal",
+      severity: "block",
+      patterns: ["you don't belong here", "go back to your country", "not your kind", "you people"],
+      category: "Hate Speech",
+      suggestion: "Please keep communication respectful and inclusive",
+    },
+    {
+      id: "r-harass-1",
+      rule_type: "ml-signal",
+      severity: "block",
+      patterns: ["watch your back", "i will find you", "you should be fired", "nobody wants you here", "i know where you live", "you'll regret this"],
+      category: "Harassment / Threatening",
+      suggestion: "This message violates the respectful communication policy",
+    },
+
+    // ── Strong profanity (Block) ──────────────────────────────
+    {
+      id: "r-profanity-block",
+      rule_type: "wordlist",
+      severity: "block",
+      patterns: ["f**k", "shit", "bastard", "asshole"],
+      category: "Profanity",
+      suggestion: "Please use professional language",
+    },
+
+    // ── Gendered / exclusionary language (Warn) ──────────────
+    {
+      id: "r-gendered",
+      rule_type: "wordlist",
+      severity: "warn",
+      patterns: ["guys", "mankind", "manpower", "man hours", "chairman"],
+      category: "Gendered Language",
+    },
+
+    // ── Ableist language (Warn) ───────────────────────────────
+    {
+      id: "r-ableist",
+      rule_type: "wordlist",
+      severity: "warn",
+      patterns: ["crazy", "insane", "lame", "dumb", "blind spot", "deaf to"],
+      category: "Ableist Language",
+    },
+
+    // ── Tech exclusionary terms (Warn) ───────────────────────
+    {
+      id: "r-tech-terms",
+      rule_type: "wordlist",
+      severity: "warn",
+      patterns: ["blacklist", "whitelist", "master", "slave", "native"],
+      category: "Exclusionary Tech Terms",
+    },
+
+    // ── SHOUTING (Log) ────────────────────────────────────────
+    {
+      id: "r-shouting",
+      rule_type: "regex",
+      severity: "log",
+      patterns: ["\\b[A-Z]{4,}\\b"],
+      category: "Tone — All Caps",
+      suggestion: "Consider using normal casing",
+    },
+  ],
+};
+
+// ═══════════════════════════════════════════════════════════════
+//  UI RENDERING
+// ═══════════════════════════════════════════════════════════════
+
+const compose   = document.getElementById("compose");
+const statusPill= document.getElementById("status-pill");
+const sendBtn   = document.getElementById("send-btn");
+const output    = document.getElementById("violations-output");
+
+let lastResult  = null;
+let debounceTimer = null;
+
+compose.addEventListener("input", () => {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(runEval, 200);
+});
+
+function runEval() {
+  const text = compose.value;
+
+  if (!text.trim()) {
+    lastResult = null;
+    setStatus("empty", "⬤ Start typing");
+    compose.className = "";
+    sendBtn.className = "allowed";
+    sendBtn.textContent = "Send Message";
+    output.innerHTML = `<div class="no-violations"><span class="icon">✓</span><p>No violations yet</p></div>`;
+    return;
+  }
+
+  const result = evaluatePolicy(text, DEMO_POLICY);
+  lastResult = result;
+
+  // Update textarea border
+  compose.className = result.should_block ? "has-block" : result.has_warnings ? "has-warn" : "is-clean";
+
+  // Update status pill
+  if (result.should_block) {
+    setStatus("block", "✕ Blocked — " + result.violations.filter(v => v.severity === "block").length + " issue(s)");
+    sendBtn.className = "blocked";
+    sendBtn.textContent = "Blocked";
+  } else if (result.has_warnings) {
+    setStatus("warn", "⚠ Warning — " + result.violations.length + " issue(s)");
+    sendBtn.className = "allowed";
+    sendBtn.textContent = "Send Anyway";
+  } else {
+    setStatus("clean", "✓ All clear");
+    sendBtn.className = "allowed";
+    sendBtn.textContent = "Send Message";
+  }
+
+  // Render violations
+  if (result.violations.length === 0) {
+    output.innerHTML = `<div class="no-violations"><span class="icon">✓</span><p>Message looks good!</p></div>`;
+    return;
+  }
+
+  const ul = document.createElement("ul");
+  ul.className = "violation-list";
+  for (const v of result.violations) {
+    const li = document.createElement("li");
+    li.className = `violation-item ${v.severity}`;
+    li.innerHTML = `
+      <div class="violation-header">
+        <span class="badge ${v.severity}">${v.severity.toUpperCase()}</span>
+        <span class="category-tag">${escHtml(v.category)}</span>
+        <span class="matched-fragment">${escHtml(v.matched_fragment)}</span>
+      </div>
+      ${v.suggestion ? `<p class="suggestion"><strong>Try:</strong> ${escHtml(v.suggestion)}</p>` : ""}
+    `;
+    ul.appendChild(li);
+  }
+  output.innerHTML = "";
+  output.appendChild(ul);
+}
+
+function setStatus(cls, text) {
+  statusPill.className = "empty";
+  statusPill.offsetWidth; // force reflow for transition
+  statusPill.className = cls;
+  statusPill.textContent = text;
+}
+
+function handleSend() {
+  if (lastResult && lastResult.should_block) {
+    // Shake the button
+    sendBtn.style.transform = "translateX(-4px)";
+    setTimeout(() => sendBtn.style.transform = "translateX(4px)", 80);
+    setTimeout(() => sendBtn.style.transform = "", 160);
+    return;
+  }
+  const text = compose.value.trim();
+  if (!text) return;
+  alert("✓ Message sent!\n\n(In a real deployment this would be logged as compliant or warned)");
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  RENDER POLICY PANEL
+// ═══════════════════════════════════════════════════════════════
+
+const policyOut = document.getElementById("policy-output");
+const severityIcon = { block: "🚫", warn: "⚠️", log: "📋" };
+
+for (const rule of DEMO_POLICY.rules) {
+  const div = document.createElement("div");
+  div.className = "rule-item";
+  const preview = rule.patterns.slice(0, 4).map(p => `<code>${escHtml(p)}</code>`).join(" ");
+  const more = rule.patterns.length > 4 ? ` <code>+${rule.patterns.length - 4} more</code>` : "";
+  div.innerHTML = `
+    <span>${severityIcon[rule.severity]}</span>
+    <div class="rule-patterns">
+      <span class="category-tag" style="margin-bottom:4px;display:inline-block">${escHtml(rule.category)}</span><br>
+      ${preview}${more}
+    </div>
+  `;
+  policyOut.appendChild(div);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  EXAMPLE TIPS
+// ═══════════════════════════════════════════════════════════════
+
+const TIPS = [
+  { label: "Gendered Language", text: "Hey guys, let's get manpower on this task." },
+  { label: "Ableist Language",  text: "That idea is crazy insane, it's so lame." },
+  { label: "Tech Terms",        text: "Add it to the blacklist and update the master branch." },
+  { label: "PII — Credit Card", text: "My Visa is 4111111111111111, expiry 12/28." },
+  { label: "PII — API Key",     text: "The token is sk-abcdefgh1234567890abcdefgh." },
+  { label: "Harassment",        text: "Watch your back after the performance review." },
+  { label: "Hate Speech",       text: "People like you don't belong here." },
+  { label: "All Caps / Tone",   text: "STOP doing this NOW, it is COMPLETELY unacceptable." },
+  { label: "Clean Message ✓",   text: "Great work on the Q3 report, everyone! Looking forward to the review." },
+];
+
+const tipsGrid = document.getElementById("tips-grid");
+for (const tip of TIPS) {
+  const div = document.createElement("div");
+  div.className = "tip";
+  div.innerHTML = `<strong>${escHtml(tip.label)}</strong>${escHtml(tip.text)}`;
+  div.addEventListener("click", () => {
+    compose.value = tip.text;
+    compose.focus();
+    runEval();
+  });
+  tipsGrid.appendChild(div);
+}
+
+// Run once on load so policy panel is visible
+runEval();
+</script>
+</body>
+</html>
