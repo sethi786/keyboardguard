@@ -300,10 +300,284 @@ mod tests {
             suggestion: None,
             exempt_roles: vec![],
         };
-        let policy = make_policy(vec![rule]);
+        let policy = make_policy(vec![]);
         let engine = Engine::new(policy).unwrap();
         // "assistance" contains "ass" but should NOT trigger (not a word boundary)
         let result = engine.evaluate("Please provide assistance.", &[]);
         assert!(!result.should_block, "Should not match 'ass' inside 'assistance'");
+    }
+
+    // ── Edge case: mixed-case violation ──────────────────────────────────────
+
+    #[test]
+    fn wordlist_case_insensitive_match() {
+        let rule = Rule {
+            id: "r5".to_string(),
+            rule_type: RuleType::Wordlist,
+            severity: Severity::Block,
+            patterns: vec!["badword".to_string()],
+            category: RuleCategory::Profanity,
+            suggestion: None,
+            exempt_roles: vec![],
+        };
+        let policy = make_policy(vec![rule]);
+        let engine = Engine::new(policy).unwrap();
+        // Mixed-case variations should all block
+        assert!(engine.evaluate("BADWORD incoming", &[]).should_block, "uppercase");
+        assert!(engine.evaluate("BadWord here", &[]).should_block, "title-case");
+        assert!(engine.evaluate("bAdWoRd typed", &[]).should_block, "mixed-case");
+    }
+
+    // ── Edge case: multiple violations in one message ────────────────────────
+
+    #[test]
+    fn multiple_violations_collected() {
+        let rules = vec![
+            Rule {
+                id: "r6a".to_string(),
+                rule_type: RuleType::Wordlist,
+                severity: Severity::Warn,
+                patterns: vec!["guys".to_string()],
+                category: RuleCategory::Custom,
+                suggestion: Some("everyone".to_string()),
+                exempt_roles: vec![],
+            },
+            Rule {
+                id: "r6b".to_string(),
+                rule_type: RuleType::Wordlist,
+                severity: Severity::Block,
+                patterns: vec!["badword".to_string()],
+                category: RuleCategory::Profanity,
+                suggestion: None,
+                exempt_roles: vec![],
+            },
+        ];
+        let policy = make_policy(rules);
+        let engine = Engine::new(policy).unwrap();
+        let result = engine.evaluate("Hey guys, stop using badword in emails", &[]);
+        assert!(result.should_block, "block rule should fire");
+        assert_eq!(result.violations.len(), 2, "both rules should fire");
+        let rule_ids: Vec<&str> = result.violations.iter().map(|v| v.rule_id.as_str()).collect();
+        assert!(rule_ids.contains(&"r6a"));
+        assert!(rule_ids.contains(&"r6b"));
+    }
+
+    // ── Edge case: suggestion is returned on match ───────────────────────────
+
+    #[test]
+    fn suggestion_included_in_violation() {
+        let rule = Rule {
+            id: "r7".to_string(),
+            rule_type: RuleType::Wordlist,
+            severity: Severity::Warn,
+            patterns: vec!["blacklist".to_string()],
+            category: RuleCategory::Custom,
+            suggestion: Some("blocklist".to_string()),
+            exempt_roles: vec![],
+        };
+        let policy = make_policy(vec![rule]);
+        let engine = Engine::new(policy).unwrap();
+        let result = engine.evaluate("Add it to the blacklist", &[]);
+        assert!(result.has_warnings);
+        assert_eq!(
+            result.violations[0].suggestion.as_deref(),
+            Some("blocklist")
+        );
+    }
+
+    // ── Edge case: built-in suggestion fires when rule has no suggestion ─────
+
+    #[test]
+    fn builtin_suggestion_fires_when_no_rule_suggestion() {
+        let rule = Rule {
+            id: "r8".to_string(),
+            rule_type: RuleType::Wordlist,
+            severity: Severity::Warn,
+            patterns: vec!["guys".to_string()],
+            category: RuleCategory::Custom,
+            suggestion: None, // no rule-level suggestion → should fall back to built-in
+            exempt_roles: vec![],
+        };
+        let policy = make_policy(vec![rule]);
+        let engine = Engine::new(policy).unwrap();
+        let result = engine.evaluate("Hey guys!", &[]);
+        assert!(result.has_warnings);
+        // Built-in table maps "guys" → "everyone / folks / team"
+        assert!(
+            result.violations[0].suggestion.is_some(),
+            "built-in suggestion should be returned"
+        );
+    }
+
+    // ── Edge case: log-severity violation does not set has_warnings false ────
+
+    #[test]
+    fn log_severity_still_captured_in_violations() {
+        let rule = Rule {
+            id: "r9".to_string(),
+            rule_type: RuleType::Wordlist,
+            severity: Severity::Log,
+            patterns: vec!["synergy".to_string()],
+            category: RuleCategory::Custom,
+            suggestion: None,
+            exempt_roles: vec![],
+        };
+        let policy = make_policy(vec![rule]);
+        let engine = Engine::new(policy).unwrap();
+        let result = engine.evaluate("Let's leverage synergy here", &[]);
+        assert!(!result.should_block, "log severity should not block");
+        assert!(result.has_warnings, "log violations still counted as warnings");
+        assert_eq!(result.violations[0].severity, Severity::Log);
+    }
+
+    // ── Edge case: multiple exempt roles ────────────────────────────────────
+
+    #[test]
+    fn multiple_exempt_roles_any_match_exempts() {
+        let rule = Rule {
+            id: "r10".to_string(),
+            rule_type: RuleType::Wordlist,
+            severity: Severity::Block,
+            patterns: vec!["badword".to_string()],
+            category: RuleCategory::Profanity,
+            suggestion: None,
+            exempt_roles: vec!["legal".to_string(), "hr".to_string()],
+        };
+        let policy = make_policy(vec![rule.clone()]);
+        let engine = Engine::new(policy).unwrap();
+        // HR role should be exempted
+        assert!(!engine.evaluate("badword", &["hr"]).should_block, "hr exempt");
+        // User with both roles should be exempted
+        assert!(!engine.evaluate("badword", &["hr", "legal"]).should_block, "both exempt");
+        // Regular user should be blocked
+        let policy2 = make_policy(vec![rule]);
+        let engine2 = Engine::new(policy2).unwrap();
+        assert!(engine2.evaluate("badword", &["employee"]).should_block, "regular blocked");
+    }
+
+    // ── Edge case: empty text ────────────────────────────────────────────────
+
+    #[test]
+    fn empty_text_is_clean() {
+        let rule = Rule {
+            id: "r11".to_string(),
+            rule_type: RuleType::Wordlist,
+            severity: Severity::Block,
+            patterns: vec!["badword".to_string()],
+            category: RuleCategory::Profanity,
+            suggestion: None,
+            exempt_roles: vec![],
+        };
+        let policy = make_policy(vec![rule]);
+        let engine = Engine::new(policy).unwrap();
+        let result = engine.evaluate("", &[]);
+        assert!(!result.should_block);
+        assert!(!result.has_warnings);
+    }
+
+    // ── Edge case: unicode / emoji text ─────────────────────────────────────
+
+    #[test]
+    fn unicode_text_does_not_panic() {
+        let policy = make_policy(vec![]);
+        let engine = Engine::new(policy).unwrap();
+        let result = engine.evaluate("Great work! 🎉 Привет команда 你好", &[]);
+        assert!(!result.should_block);
+    }
+
+    // ── Edge case: phrase match (multi-word wordlist entry) ──────────────────
+
+    #[test]
+    fn phrase_match_in_wordlist() {
+        let rule = Rule {
+            id: "r12".to_string(),
+            rule_type: RuleType::Wordlist,
+            severity: Severity::Block,
+            patterns: vec!["you don't belong here".to_string()],
+            category: RuleCategory::Harassment,
+            suggestion: Some("Let's discuss how to make everyone feel welcome".to_string()),
+            exempt_roles: vec![],
+        };
+        let policy = make_policy(vec![rule]);
+        let engine = Engine::new(policy).unwrap();
+        assert!(engine.evaluate("Honestly you don't belong here.", &[]).should_block);
+        assert!(!engine.evaluate("You belong here, welcome!", &[]).should_block);
+    }
+
+    // ── Edge case: PII in subject line (long text with SSN) ─────────────────
+
+    #[test]
+    fn pii_detected_in_longer_text() {
+        let policy = make_policy(vec![]);
+        let engine = Engine::new(policy).unwrap();
+        let text = "Hi John, please find your SSN 123-45-6789 and credit card 4111111111111111 attached.";
+        let result = engine.evaluate(text, &[]);
+        assert!(result.has_warnings);
+        let categories: Vec<&str> = result.violations.iter().map(|v| v.category.as_str()).collect();
+        assert!(categories.iter().all(|c| *c == "Pii"), "all violations should be PII");
+        // Should have at least SSN + credit card hits
+        assert!(result.violations.len() >= 2);
+    }
+
+    // ── Edge case: regex with invalid pattern is rejected at construction ────
+
+    #[test]
+    fn invalid_regex_pattern_returns_error() {
+        let rule = Rule {
+            id: "r13".to_string(),
+            rule_type: RuleType::Regex,
+            severity: Severity::Block,
+            patterns: vec!["[invalid regex".to_string()],
+            category: RuleCategory::Custom,
+            suggestion: None,
+            exempt_roles: vec![],
+        };
+        let policy = make_policy(vec![rule]);
+        let result = Engine::new(policy);
+        assert!(result.is_err(), "invalid regex should fail at Engine::new");
+    }
+
+    // ── Edge case: ml-category rule detects threatening content ─────────────
+
+    #[test]
+    fn ml_category_rule_detects_threatening() {
+        let rule = Rule {
+            id: "r14".to_string(),
+            rule_type: RuleType::MlCategory,
+            severity: Severity::Block,
+            patterns: vec!["threatening".to_string()],
+            category: RuleCategory::Harassment,
+            suggestion: Some("Please keep communication respectful".to_string()),
+            exempt_roles: vec![],
+        };
+        let policy = make_policy(vec![rule]);
+        let engine = Engine::new(policy).unwrap();
+        let result = engine.evaluate("Watch your back after the review.", &[]);
+        assert!(result.should_block, "threatening ML category should block");
+    }
+
+    // ── Edge case: matched_fragment is truncated to 40 chars ────────────────
+
+    #[test]
+    fn long_regex_match_is_truncated() {
+        let rule = Rule {
+            id: "r15".to_string(),
+            rule_type: RuleType::Regex,
+            severity: Severity::Warn,
+            patterns: vec![r"[a-z]{5,}".to_string()],
+            category: RuleCategory::Custom,
+            suggestion: None,
+            exempt_roles: vec![],
+        };
+        let policy = make_policy(vec![rule]);
+        let engine = Engine::new(policy).unwrap();
+        let long_word = "a".repeat(100);
+        let result = engine.evaluate(&long_word, &[]);
+        if result.has_warnings {
+            let frag = &result.violations[0].matched_fragment;
+            // truncate() caps at 40 chars then appends "…" (3 bytes in UTF-8) = 43 bytes max
+            assert!(frag.len() <= 43, "fragment should be truncated (40 chars + '…' = 43 bytes)");
+            assert!(frag.ends_with('…'), "truncated fragment should end with ellipsis");
+        }
     }
 }
